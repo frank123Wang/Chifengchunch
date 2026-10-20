@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一頁式圖書館借閱系統 (到期管控版)</title>
+    <style>
+        body {
+            font-family: Arial, "Microsoft JhengHei", sans-serif;
+            max-width: 950px;
+            margin: 20px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1, h2 {
+            color: #333;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input, button {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #2c3e50;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+        button:hover {
+            background-color: #1a252f;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: center;
+        }
+        th {
+            background-color: #2c3e50;
+            color: white;
+        }
+        .status-available {
+            color: green;
+            font-weight: bold;
+        }
+        .status-borrowed {
+            color: red;
+            font-weight: bold;
+        }
+        .btn-action {
+            padding: 5px 10px;
+            width: auto;
+            font-size: 14px;
+        }
+        .borrow-btn {
+            background-color: #e67e22;
+        }
+        .return-btn {
+            background-color: #27ae60;
+        }
+        .borrower-section {
+            background-color: #ebf5fb;
+            border-left: 5px solid #2980b9;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 0 4px 4px 0;
+        }
+        .clear-btn {
+            background-color: #c0392b;
+            margin-top: 20px;
+        }
+        .clear-btn:hover {
+            background-color: #962d22;
+        }
+        .dueDate-text {
+            color: #c0392b;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📚 一頁式圖書館借閱系統</h1>
+    </div>
+
+    <!-- 1. 新增書籍區塊 -->
+    <div class="container">
+        <h2>管理員功能：新增書籍</h2>
+        <div class="form-group">
+            <label for="bookTitle">書名：</label>
+            <input type="text" id="bookTitle" placeholder="請輸入書名">
+        </div>
+        <div class="form-group">
+            <label for="bookAuthor">作者：</label>
+            <input type="text" id="bookAuthor" placeholder="請輸入作者">
+        </div>
+        <button onclick="addBook()">確認新增書籍</button>
+    </div>
+
+    <!-- 2. 顯示借閱狀態與借還書區塊 -->
+    <div class="container">
+        <h2>圖書館藏與借閱狀態</h2>
+
+        <!-- 借閱人輸入功能 -->
+        <div class="borrower-section">
+            <label for="borrowerName" style="color: #2980b9;">👤 借閱人自助區：</label>
+            <input type="text" id="borrowerName" placeholder="請先在這裡輸入您的「姓名」，再點擊下方的 [借書] 按鈕" oninput="saveCurrentBorrowerName()">
+        </div>
+
+        <table id="bookTable">
+            <thead>
+                <tr>
+                    <th>編號</th>
+                    <th>書名</th>
+                    <th>作者</th>
+                    <th>借閱狀態</th>
+                    <th>借閱人</th>
+                    <th>應還書時間 (到期日)</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="bookTableBody">
+                <!-- 動態生成書籍列表 -->
+            </tbody>
+        </table>
+
+        <!-- 重設系統按鈕 -->
+        <button class="clear-btn" onclick="resetSystem()">⚠️ 初始化系統（清除所有資料）</button>
+    </div>
+
+    <script>
+        // 初始預設的書籍範例資料（加上 dueDate 欄位）
+        const defaultBooks = [
+            { id: 1, title: 'JavaScript 高性能程式設計', author: 'Nicholas C. Zakas', status: '在架上', borrower: '-', dueDate: '-' },
+            { id: 2, title: 'Clean Code：無瑕的程式碼', author: 'Robert C. Martin', status: '已借出', borrower: '小明', dueDate: '2026-11-19' }
+        ];
+
+        let books = JSON.parse(localStorage.getItem('library_books')) || defaultBooks;
+
+        function saveToStorage() {
+            localStorage.setItem('library_books', JSON.stringify(books));
+        }
+
+        function saveCurrentBorrowerName() {
+            const name = document.getElementById('borrowerName').value;
+            localStorage.setItem('library_current_borrower', name);
+        }
+
+        function loadCurrentBorrowerName() {
+            const savedName = localStorage.getItem('library_current_borrower') || '';
+            document.getElementById('borrowerName').value = savedName;
+        }
+
+        // 計算一個月後（30天後）日期的函式
+        function calculateDueDate() {
+            const today = new Date();
+            today.setDate(today.getDate() + 30); // 設定為 30 天後
+
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0'); // 月份從0開始，需+1
+            const dd = String(today.getDate()).padStart(2, '0');
+
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function renderBooks() {
+            const tbody = document.getElementById('bookTableBody');
+            tbody.innerHTML = '';
+
+            books.forEach(book => {
+                const tr = document.createElement('tr');
+                const statusClass = book.status === '在架上' ? 'status-available' : 'status-borrowed';
+                const dueDateClass = book.status === '已借出' ? 'dueDate-text' : '';
+
+                let actionBtn = '';
+                if (book.status === '在架上') {
+                    actionBtn = `<button class="btn-action borrow-btn" onclick="borrowBook(${book.id})">借書</button>`;
+                } else {
+                    actionBtn = `<button class="btn-action return-btn" onclick="returnBook(${book.id})">還書</button>`;
+                }
+
+                tr.innerHTML = `
+                    <td>${book.id}</td>
+                    <td>${book.title}</td>
+                    <td>${book.author}</td>
+                    <td class="${statusClass}">${book.status}</td>
+                    <td>${book.borrower}</td>
+                    <td class="${dueDateClass}">${book.dueDate || '-'}</td>
+                    <td>${actionBtn}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function addBook() {
+            const titleInput = document.getElementById('bookTitle');
+            const authorInput = document.getElementById('bookAuthor');
+            const title = titleInput.value.trim();
+            const author = authorInput.value.trim();
+
+            if (!title || !author) {
+                alert('請完整輸入書名與作者！');
+                return;
+            }
+
+            const newId = books.length > 0 ? books[books.length - 1].id + 1 : 1;
+            books.push({
+                id: newId,
+                title: title,
+                author: author,
+                status: '在架上',
+                borrower: '-',
+                dueDate: '-'
+            });
+
+            titleInput.value = '';
+            authorInput.value = '';
+
+            saveToStorage();
+            renderBooks();
+        }
+
+        function borrowBook(id) {
+            const borrowerInput = document.getElementById('borrowerName');
+            const borrowerName = borrowerInput.value.trim();
+
+            if (!borrowerName) {
+                alert('請先在上方「借閱人自助區」輸入您的姓名，才能進行借書！');
+                borrowerInput.focus();
+                return;
+            }
+
+            const book = books.find(b => b.id === id);
+            if (book) {
+                book.status = '已借出';
+                book.borrower = borrowerName;
+                book.dueDate = calculateDueDate(); // 自動寫入一個月後的日期
+
+                borrowerInput.value = '';
+
+                saveToStorage();
+                saveCurrentBorrowerName();
+                renderBooks();
+                alert(`《${book.title}》借閱成功！\n借閱人：${borrowerName}\n請於 ${book.dueDate} 前歸還。`);
+            }
+        }
+
+        function returnBook(id) {
+            const book = books.find(b => b.id === id);
+            if (book) {
+                if (confirm(`確定要歸還《${book.title}》嗎？`)) {
+                    book.status = '在架上';
+                    book.borrower = '-';
+                    book.dueDate = '-'; // 歸還後清除到期日
+
+                    saveToStorage();
+                    renderBooks();
+                }
+            }
+        }
+
+        function resetSystem() {
+            if (confirm('確定要清除所有書籍資料與借閱紀錄，恢復到初始狀態嗎？')) {
+                localStorage.removeItem('library_books');
+                localStorage.removeItem('library_current_borrower');
+                books = [...defaultBooks];
+                document.getElementById('borrowerName').value = '';
+                saveToStorage();
+                renderBooks();
+                alert('系統已重置！');
+            }
+        }
+
+        loadCurrentBorrowerName();
+        renderBooks();
+    </script>
+</body>
+</html>
